@@ -6,6 +6,11 @@
 </p>
 
 # Homebridge Tuya IR
+
+> **ydnAkif resilience build:** recurring air-conditioner status polling is
+> disabled by default to protect the Tuya Cloud API quota. Set
+> `acStatusPollingInterval` to at least 60 seconds only when periodic cloud
+> status synchronization is explicitly required.
 [![verified-by-homebridge](https://badgen.net/badge/homebridge/verified/purple)](https://github.com/homebridge/homebridge/wiki/Verified-Plugins)
 [![npm](https://img.shields.io/npm/v/homebridge-tuya-ir.svg)](https://www.npmjs.com/package/homebridge-tuya-ir)
 ![GitHub](https://img.shields.io/github/license/prasad-edlabadka/homebridge-tuya-ir)
@@ -78,6 +83,7 @@ Repeat the steps for all the services in the following image
         "tuyaAPIClientId": "Your Tuya Client ID",
         "tuyaAPISecret": "Your Tuya API Secret",
         "deviceRegion": "eu",
+        "acStatusPollingInterval": 0,
         "smartIR": [
             {
                 "deviceId": "xxxxxxx",
@@ -102,7 +108,14 @@ Repeat the steps for all the services in the following image
     }
 ]
 ```
-2. Restart Homebridge
+
+Set `acStatusPollingInterval` to `0` (the default) to fetch AC status only once
+when Homebridge starts. This avoids the previous 30-second polling loop, which
+could consume about 86,400 Tuya API calls per month for one AC. If you need to
+detect changes made outside HomeKit, use an interval of at least `900` seconds
+(15 minutes).
+
+3. Restart Homebridge
 
 ## Known Issues
 

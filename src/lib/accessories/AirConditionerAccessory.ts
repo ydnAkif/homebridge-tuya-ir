@@ -10,6 +10,7 @@ import { APIInvocationHelper } from '../api/APIInvocationHelper';
  */
 export class AirConditionerAccessory extends BaseAccessory {
   private service: Service;
+  private readonly statusPollingIntervalMs: number;
   private modeList = ['Cool', 'Heat', 'Auto'];
   private modeCode: number[] = [];
 
@@ -25,6 +26,12 @@ export class AirConditionerAccessory extends BaseAccessory {
     private readonly accessory: PlatformAccessory,
   ) {
     super(platform, accessory);
+    const configuredPollingInterval =
+      this.configuration.acStatusPollingInterval;
+    this.statusPollingIntervalMs =
+      configuredPollingInterval >= 60
+        ? configuredPollingInterval * 1000
+        : 0;
     this.modeCode = [];
     this.modeCode.push(
       this.platform.Characteristic.TargetHeaterCoolerState.COOL,
@@ -97,6 +104,15 @@ export class AirConditionerAccessory extends BaseAccessory {
       .onGet(this.getRotationSpeedCharacteristic.bind(this))
       .onSet(this.setRotationSpeedCharacteristic.bind(this));
     this.refreshStatus();
+    if (this.statusPollingIntervalMs === 0) {
+      this.log.info(
+        `${this.accessory.displayName}: automatic AC status polling is disabled to conserve Tuya API calls.`,
+      );
+    } else {
+      this.log.info(
+        `${this.accessory.displayName}: AC status will refresh every ${configuredPollingInterval} seconds.`,
+      );
+    }
     this.getTemperatureRange();
   }
 
@@ -190,7 +206,12 @@ export class AirConditionerAccessory extends BaseAccessory {
             this.acStates.fan,
           );
         }
-        setTimeout(this.refreshStatus.bind(this), 30000);
+        if (this.statusPollingIntervalMs > 0) {
+          setTimeout(
+            this.refreshStatus.bind(this),
+            this.statusPollingIntervalMs,
+          );
+        }
       },
     );
   }

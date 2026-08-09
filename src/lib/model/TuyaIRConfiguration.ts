@@ -7,6 +7,7 @@ export class TuyaIRConfiguration {
     public deviceRegion = "";
     public irDeviceId = "";
     public autoFetchRemotesFromServer = true;
+    public acStatusPollingInterval = 0;
     public configuredRemotes: Device[] = [];
     public apiHost = "";
 
@@ -16,6 +17,7 @@ export class TuyaIRConfiguration {
         this.deviceRegion = config.deviceRegion;
         this.irDeviceId = config.smartIR[index].deviceId;
         this.autoFetchRemotesFromServer = config.smartIR[index].autoFetchRemotesFromServer;
+        this.acStatusPollingInterval = Number(config.acStatusPollingInterval) || 0;
         this.configuredRemotes = config.smartIR[index].configuredRemotes?.map(v => new Device(v));
 
         switch (this.deviceRegion) {

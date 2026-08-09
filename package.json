@@ -2,7 +2,7 @@
   "private": false,
   "displayName": "Homebridge Tuya IR Platform",
   "name": "homebridge-tuya-ir",
-  "version": "1.3.0",
+  "version": "1.3.1-ydnakif.1",
   "description": "Allows homebridge to control Tuya IR Blaster based devices",
   "license": "Apache-2.0",
   "repository": {
@@ -25,6 +25,7 @@
     "lint": "eslint src/**.ts --max-warnings=0",
     "watch": "npm run build && npm link && nodemon",
     "build": "rimraf ./dist && tsc",
+    "prepare": "npm run build",
     "prepublishOnly": "npm run lint && npm run build",
     "test": "homebridge -D -I -U ./.homebridge"
   },
