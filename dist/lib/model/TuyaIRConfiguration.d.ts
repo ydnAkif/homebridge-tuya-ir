@@ -6,6 +6,7 @@ export declare class TuyaIRConfiguration {
     deviceRegion: string;
     irDeviceId: string;
     autoFetchRemotesFromServer: boolean;
+    acStatusPollingInterval: number;
     configuredRemotes: Device[];
     apiHost: string;
     constructor(config: PlatformConfig, index: number);

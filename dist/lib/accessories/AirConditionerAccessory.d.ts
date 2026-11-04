@@ -10,6 +10,7 @@ export declare class AirConditionerAccessory extends BaseAccessory {
     private readonly platform;
     private readonly accessory;
     private service;
+    private readonly statusPollingIntervalMs;
     private modeList;
     private modeCode;
     private acStates;

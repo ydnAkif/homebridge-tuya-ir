@@ -16,9 +16,20 @@ class APIInvocationHelper {
         return this.calculateSign(url, config, "GET", timestamp, false);
     }
     static invokeTuyaIrApi(log, config, endpoint, method, body, callback) {
+        this.invokeTuyaIrApiWithRetry(log, config, endpoint, method, body, callback, false);
+    }
+    static invokeTuyaIrApiWithRetry(log, config, endpoint, method, body, callback, tokenRetryAttempted) {
         log.debug(`Calling endpoint ${endpoint} with payload ${JSON.stringify(body)}`);
         const timestamp = new Date().getTime();
-        const accessToken = LoginHelper_1.LoginHelper.Instance(config, log).getAccessToken();
+        const loginHelper = LoginHelper_1.LoginHelper.Instance(config, log);
+        const accessToken = loginHelper.getAccessToken();
+        if (!accessToken && !tokenRetryAttempted) {
+            log.warn("Tuya access token is missing. Logging in and retrying the API call once.");
+            loginHelper.login()
+                .then(() => this.invokeTuyaIrApiWithRetry(log, config, endpoint, method, body, callback, true))
+                .catch((error) => callback({ success: false, msg: `Unable to obtain Tuya access token: ${error}` }));
+            return;
+        }
         const emptyBodyForGet = method === "GET" ? "" : JSON.stringify(body);
         const signedParameters = this.calculateSign(new url_1.URL(endpoint), config, method, timestamp, true, accessToken, emptyBodyForGet);
         const options = {
@@ -34,23 +45,31 @@ class APIInvocationHelper {
             }
         };
         const req = https_1.default.request(endpoint, options, (incomingMsg) => {
-            let body = '';
+            let responseBodyText = '';
             incomingMsg.on('data', (chunk) => {
-                body += chunk;
+                responseBodyText += chunk;
             });
             incomingMsg.on('end', () => {
                 if (incomingMsg.statusCode != 200) {
                     log.error("Api call failed with response code " + incomingMsg.statusCode);
+                    callback({ success: false, msg: `API call failed with response code ${incomingMsg.statusCode}` });
                 }
                 else {
                     let jsonBody;
                     try {
-                        jsonBody = JSON.parse(body);
+                        jsonBody = JSON.parse(responseBodyText);
                     }
                     catch (error) {
-                        jsonBody = { msg: `Unable to parse body because '${error}'` };
+                        jsonBody = { success: false, msg: `Unable to parse body because '${error}'` };
                     }
-                    log.debug("API call successful.", body);
+                    if (this.isTokenInvalid(jsonBody) && !tokenRetryAttempted) {
+                        log.warn("Tuya access token expired. Logging in again and retrying the API call once.");
+                        loginHelper.login()
+                            .then(() => this.invokeTuyaIrApiWithRetry(log, config, endpoint, method, body, callback, true))
+                            .catch((error) => callback({ success: false, msg: `Unable to refresh Tuya access token: ${error}` }));
+                        return;
+                    }
+                    log.debug(`API call completed (success=${jsonBody.success}, code=${jsonBody.code || "none"}).`);
                     callback(jsonBody);
                 }
             });
@@ -58,9 +77,14 @@ class APIInvocationHelper {
             log.error(err.message, err.stack);
             callback({ msg: `Failed to invoke API '${err.message}'` });
         });
-        if (method != "GET")
+        if (method != "GET") {
             req.write(JSON.stringify(body));
+        }
         req.end();
+    }
+    static isTokenInvalid(responseBody) {
+        const errorMessage = typeof responseBody.msg === "string" ? responseBody.msg.toLowerCase() : "";
+        return responseBody.success === false && (String(responseBody.code) === "1010" || errorMessage.includes("token invalid"));
     }
     static calculateSign(url, config, httpMethod, timestamp, withAccessToken, accessToken = "", body = "") {
         const returnObject = { timestamp: timestamp, signKey: "" };

@@ -12,6 +12,8 @@ export declare class APIInvocationHelper {
         signKey: string;
     };
     static invokeTuyaIrApi(log: Logger, config: TuyaIRConfiguration, endpoint: string, method: string, body: object, callback: any): void;
+    private static invokeTuyaIrApiWithRetry;
+    private static isTokenInvalid;
     private static calculateSign;
     private static stringToSign;
 }

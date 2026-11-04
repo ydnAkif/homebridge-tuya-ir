@@ -9,6 +9,9 @@ export class LoginHelper extends BaseHelper {
     private static _instance: LoginHelper;
     private accessToken = "";
     private refreshToken = "";
+    private refreshTimer?: NodeJS.Timeout;
+    private retryTimer?: NodeJS.Timeout;
+    private loginInFlight?: Promise<void>;
 
     private constructor(config: TuyaIRConfiguration, log: Logger) {
         super(config, log);
@@ -22,7 +25,17 @@ export class LoginHelper extends BaseHelper {
         return this.accessToken;
     }
 
-    login() {
+    login(): Promise<void> {
+        if (!this.loginInFlight) {
+            this.loginInFlight = this.performLogin().finally(() => {
+                this.loginInFlight = undefined;
+            });
+        }
+
+        return this.loginInFlight;
+    }
+
+    private performLogin(): Promise<void> {
         return new Promise((resolve, reject) => {
             const LOGIN_URI = "/v1.0/token?grant_type=1";
             this.log.debug(`Logging in to the the server ${this.apiHost}...`);
@@ -30,15 +43,15 @@ export class LoginHelper extends BaseHelper {
                 if (body.success) {
                     this.extractAccessTokenFromAPIResponse(body);
                     this.configureNextAccessTokenRefresh(body.result.expire_time);
+                    this.clearLoginRetry();
                     this.log.info(`Login successful.`);
-                    resolve('');
+                    resolve();
                 } else {
                     this.handleLoginError(body.msg);
                     reject(body.msg);
                 }
             });
-        })
-
+        });
     }
 
     private invokeTuyaLoginAPI(endpoint: string, callback) {
@@ -55,7 +68,7 @@ export class LoginHelper extends BaseHelper {
             }
         };
 
-        this.log.debug(JSON.stringify(options))
+        this.log.debug("Calling Tuya authentication endpoint.");
 
         request.get(endpoint, options, (incomingMsg) => {
             let body = '';
@@ -64,15 +77,15 @@ export class LoginHelper extends BaseHelper {
             });
 
             incomingMsg.on('end', () => {
-                this.log.debug(body);
                 if (incomingMsg.statusCode != 200) {
                     this.log.error("Api call failed with response code " + incomingMsg.statusCode);
+                    callback({ success: false, msg: `API call failed with response code ${incomingMsg.statusCode}` });
                 } else {
                     let jsonBody;
                     try {
                         jsonBody = JSON.parse(body);
                     } catch (error) {
-                        jsonBody = { msg: `Unable to parse body because '${error}'` };
+                        jsonBody = { success: false, msg: `Unable to parse body because '${error}'` };
                     }
                     this.log.debug("API call successful.");
                     callback(jsonBody);
@@ -81,7 +94,8 @@ export class LoginHelper extends BaseHelper {
         }).on('error', (err) => {
             this.log.error("API call failed.");
             this.log.error(err.message, err.stack);
-        })
+            callback({ success: false, msg: `Failed to invoke authentication API '${err.message}'` });
+        });
     }
 
     refreshAccessToken() {
@@ -93,15 +107,21 @@ export class LoginHelper extends BaseHelper {
                 this.log.info(`Token refreshed successfully. Next refresh after ${body.result.expire_time} seconds`);
             } else {
                 this.log.error(`Unable to refresh token: ${body.msg}. Trying fresh login...`);
-                this.login();
+                void this.login().catch(() => undefined);
             }
         });
     }
 
     private configureNextAccessTokenRefresh(refreshInterval: number) {
-        setTimeout(() => {
+        if (this.refreshTimer) {
+            clearTimeout(this.refreshTimer);
+        }
+
+        const refreshAfterSeconds = Math.max(30, Number(refreshInterval) - 60);
+        this.refreshTimer = setTimeout(() => {
             this.refreshAccessToken();
-        }, (refreshInterval - 5) * 1000);
+        }, refreshAfterSeconds * 1000);
+        this.refreshTimer.unref();
     }
 
     private extractAccessTokenFromAPIResponse(responseBody) {
@@ -110,10 +130,19 @@ export class LoginHelper extends BaseHelper {
     }
 
     private handleLoginError(errorMessage) {
-        this.log.error(`Failed to login due to error '${errorMessage}'. Retying after 1 minute...`);
-        setTimeout(() => {
-            this.login();
+        this.log.error(`Failed to login due to error '${errorMessage}'. Retrying after 1 minute...`);
+        this.clearLoginRetry();
+        this.retryTimer = setTimeout(() => {
+            void this.login().catch(() => undefined);
         }, 60000);
+        this.retryTimer.unref();
+    }
+
+    private clearLoginRetry() {
+        if (this.retryTimer) {
+            clearTimeout(this.retryTimer);
+            this.retryTimer = undefined;
+        }
     }
 
 
