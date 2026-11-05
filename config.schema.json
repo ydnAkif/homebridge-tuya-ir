@@ -76,6 +76,14 @@
           }
         ]
       },
+      "acStatusPollingInterval": {
+        "title": "AC Status Polling Interval",
+        "type": "integer",
+        "required": false,
+        "default": 0,
+        "minimum": 0,
+        "description": "How often to refresh air-conditioner status from Tuya, in seconds. Use 0 to disable automatic polling and conserve API calls. Values from 1 to 59 are treated as disabled. Recommended: 0 or at least 900."
+      },
       "smartIR": {
         "title": "List of Smart IR Devices",
         "type": "array",
