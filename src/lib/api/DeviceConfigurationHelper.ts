@@ -21,65 +21,32 @@ export class DeviceConfigurationHelper extends BaseHelper {
         return this._instance;
     }
 
-    fetchDevices(deviceId: string) {
-        return new Promise((resolve) => {
-            this.log.debug(`This is the config: ${JSON.stringify(this.config)}`);
-            if (!this.config.autoFetchRemotesFromServer) {
-                this.log.info("Auto discovery of remotes disabled...");
-                this.manualFetch(resolve);
-            } else {
-                this.log.info("Auto discovery of remotes enabled. Fetching with API...");
-                this.autoFetch(deviceId, resolve);
+    async fetchDevices(deviceId: string) {
+        // Capture config before asynchronous discovery; never log credentials.
+        const config = this.config;
+        let remotes = config.configuredRemotes || [];
+        if (config.autoFetchRemotesFromServer) {
+            const body = await this.invoke(`${this.apiHost}/v2.0/infrareds/${deviceId}/remotes`);
+            if (!body.success || !Array.isArray(body.result)) {
+                throw new Error("Remote discovery incomplete; preserving cached accessories.");
             }
-        });
-    }
-
-    private manualFetch(cb) {
-        const devs: unknown[] = [];
-        for (let i = 0; i < this.config.configuredRemotes.length; i++) {
-            const dev = this.config.configuredRemotes[i];
-            this.fetchRemoteDetails(this.config.irDeviceId, dev.id, (device) => {
-                device.config = this.config;
-                device.diy = dev.diy;
-                devs.push(device);
-                if (devs.length == this.config.configuredRemotes.length) {
-                    cb(devs);
-                }
-            });
+            remotes = body.result.map(remote => ({ id: remote.remote_id }));
         }
+        return await Promise.all(remotes.map(async remote => {
+            if (typeof remote.id !== "string" || !remote.id.trim()) {
+                throw new Error("Remote has no valid id; preserving cached accessories.");
+            }
+            const body = await this.invoke(`${this.apiHost}/v1.0/devices/${remote.id}`);
+            if (!body.success || typeof body.result?.id !== "string" || !body.result.id.trim() || body.result.id !== remote.id) {
+                throw new Error("Remote details unavailable; preserving cached accessories.");
+            }
+            return { ...body.result, config, diy: remote.diy };
+        }));
     }
 
-    private autoFetch(deviceId, cb) {
-        APIInvocationHelper.invokeTuyaIrApi(this.log, this.config, `${this.apiHost}/v2.0/infrareds/${deviceId}/remotes`, "GET", {}, (body) => {
-            const devs: unknown[] = [];
-            if (body.success && body.result) {
-                this.log.debug(`API returned ${body.result.length} remotes...`);
-                for (let i = 0; i < body.result.length; i++) {
-                    this.fetchRemoteDetails(deviceId, body.result[i].remote_id, (device) => {
-                        device.config = this.config;
-                        devs.push(device);
-                        if (devs.length == body.result.length) {
-                            cb(devs);
-                        }
-                    })
-                }
-            } else {
-                this.log.warn("API didn't return any devices Using hardcoded devices...");
-                this.manualFetch(cb);
-            }
-        })
-    }
-
-    private fetchRemoteDetails(irId, id, callback) {
-        this.log.debug(this.apiHost + `/v1.0/devices/${id}`);
-        APIInvocationHelper.invokeTuyaIrApi(this.log, this.config, this.apiHost + `/v1.0/devices/${id}`, "GET", {}, (body) => {
-            if (body.success) {
-                callback(body.result);
-            } else {
-                this.log.error("Failed to get remote configuration for: " + id);
-                this.log.error(`Server returned error: '${body.msg}'`);
-                callback({});
-            }
+    private invoke(endpoint: string): Promise<any> {
+        return new Promise(resolve => {
+            APIInvocationHelper.invokeTuyaIrApi(this.log, this.config, endpoint, "GET", {}, resolve);
         });
     }
 }

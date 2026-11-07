@@ -70,7 +70,16 @@ export class LoginHelper extends BaseHelper {
 
         this.log.debug("Calling Tuya authentication endpoint.");
 
-        request.get(endpoint, options, (incomingMsg) => {
+        const originalCallback = callback;
+        let completed = false;
+        let deadline: NodeJS.Timeout;
+        callback = (body) => {
+            if (completed) return;
+            completed = true;
+            clearTimeout(deadline);
+            originalCallback(body);
+        };
+        const req = request.get(endpoint, options, (incomingMsg) => {
             let body = '';
             incomingMsg.on('data', (chunk) => {
                 body += chunk;
@@ -96,6 +105,11 @@ export class LoginHelper extends BaseHelper {
             this.log.error(err.message, err.stack);
             callback({ success: false, msg: `Failed to invoke authentication API '${err.message}'` });
         });
+        deadline = setTimeout(() => {
+            callback({ success: false, msg: "Tuya request timed out" });
+            req.destroy();
+        }, 10000);
+        deadline.unref();
     }
 
     refreshAccessToken() {

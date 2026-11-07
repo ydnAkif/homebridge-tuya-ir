@@ -43,16 +43,17 @@ export class GenericAccessory extends BaseAccessory {
             .onGet(this.getOn.bind(this));
     }
 
-    setOn(value: CharacteristicValue) {
+    async setOn(value: CharacteristicValue): Promise<void> {
         if (this.switchStates.On != (value as number)) {
-            this.sendCommand(this.powerCommand, (body) => {
+            await new Promise<void>((resolve, reject) => this.sendCommand(this.powerCommand, (body) => {
                 if (!body.success) {
-                    this.log.error(`Failed to change ${this.accessory.displayName} status due to error ${body.msg}`);
+                    reject(new this.platform.api.hap.HapStatusError(this.platform.api.hap.HAPStatus.SERVICE_COMMUNICATION_FAILURE));
                 } else {
                     this.log.info(`${this.accessory.displayName} is now ${(value as number) == 0 ? 'Off' : 'On'}`);
                     this.switchStates.On = value as number;
+                    resolve();
                 }
-            });
+            }));
         }
     }
 

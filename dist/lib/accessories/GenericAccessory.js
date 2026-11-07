@@ -31,17 +31,18 @@ class GenericAccessory extends BaseAccessory_1.BaseAccessory {
             .onSet(this.setOn.bind(this))
             .onGet(this.getOn.bind(this));
     }
-    setOn(value) {
+    async setOn(value) {
         if (this.switchStates.On != value) {
-            this.sendCommand(this.powerCommand, (body) => {
+            await new Promise((resolve, reject) => this.sendCommand(this.powerCommand, (body) => {
                 if (!body.success) {
-                    this.log.error(`Failed to change ${this.accessory.displayName} status due to error ${body.msg}`);
+                    reject(new this.platform.api.hap.HapStatusError(-70402 /* SERVICE_COMMUNICATION_FAILURE */));
                 }
                 else {
                     this.log.info(`${this.accessory.displayName} is now ${value == 0 ? 'Off' : 'On'}`);
                     this.switchStates.On = value;
+                    resolve();
                 }
-            });
+            }));
         }
     }
     getOn() {

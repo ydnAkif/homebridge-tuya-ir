@@ -48,6 +48,15 @@ export class APIInvocationHelper {
             }
         };
 
+        const originalCallback = callback;
+        let completed = false;
+        let deadline: NodeJS.Timeout;
+        callback = (body) => {
+            if (completed) return;
+            completed = true;
+            clearTimeout(deadline);
+            originalCallback(body);
+        };
         const req = request.request(endpoint, options, (incomingMsg) => {
             let responseBodyText = '';
             incomingMsg.on('data', (chunk) => {
@@ -82,6 +91,12 @@ export class APIInvocationHelper {
             log.error(err.message, err.stack);
             callback({ msg: `Failed to invoke API '${err.message}'` });
         })
+
+        deadline = setTimeout(() => {
+            callback({ success: false, msg: "Tuya request timed out" });
+            req.destroy();
+        }, 10000);
+        deadline.unref();
 
         if(method != "GET") {
             req.write(JSON.stringify(body));

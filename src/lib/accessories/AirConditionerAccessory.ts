@@ -216,20 +216,22 @@ export class AirConditionerAccessory extends BaseAccessory {
     );
   }
 
-  setOn(value: CharacteristicValue) {
+  async setOn(value: CharacteristicValue): Promise<void> {
     if (this.acStates.On == (value as boolean)) return;
     const command = (value as boolean) ? 1 : 0;
-    this.sendACCommand(
+    await new Promise<void>((resolve, reject) => this.sendACCommand(
       this.parentId,
       this.accessory.context.device.id,
       'power',
       command,
       (body) => {
         if (!body.success) {
+          reject(new this.platform.api.hap.HapStatusError(this.platform.api.hap.HAPStatus.SERVICE_COMMUNICATION_FAILURE));
           this.log.error(
             `Failed to change status of ${this.accessory.displayName} due to error ${body.msg}`,
           );
         } else {
+          resolve();
           this.log.info(
             `${this.accessory.displayName} is now ${
               command == 0 ? 'Off' : 'On'
@@ -238,14 +240,14 @@ export class AirConditionerAccessory extends BaseAccessory {
           this.acStates.On = value as boolean;
         }
       },
-    );
+    ));
   }
 
   getOn(): CharacteristicValue {
     return this.acStates.On;
   }
 
-  setHeatingCoolingState(value: CharacteristicValue) {
+  async setHeatingCoolingState(value: CharacteristicValue): Promise<void> {
     const val = value as number;
     let command = 2;
     if (val == this.platform.Characteristic.TargetHeaterCoolerState.COOL)
@@ -253,24 +255,26 @@ export class AirConditionerAccessory extends BaseAccessory {
     if (val == this.platform.Characteristic.TargetHeaterCoolerState.HEAT)
       command = 1;
 
-    this.sendACCommand(
+    await new Promise<void>((resolve, reject) => this.sendACCommand(
       this.parentId,
       this.accessory.context.device.id,
       'mode',
       command,
       (body) => {
         if (!body.success) {
+          reject(new this.platform.api.hap.HapStatusError(this.platform.api.hap.HAPStatus.SERVICE_COMMUNICATION_FAILURE));
           this.log.error(
             `Failed to change ${this.accessory.displayName} mode due to error ${body.msg}`,
           );
         } else {
+          resolve();
           this.log.info(
             `${this.accessory.displayName} mode is ${this.modeList[command]}`,
           );
           this.acStates.mode = val;
         }
       },
-    );
+    ));
   }
 
   getHeatingCoolingState(): CharacteristicValue {
@@ -281,19 +285,21 @@ export class AirConditionerAccessory extends BaseAccessory {
     return this.acStates.temperature;
   }
 
-  setCoolingThresholdTemperatureCharacteristic(value: CharacteristicValue) {
+  async setCoolingThresholdTemperatureCharacteristic(value: CharacteristicValue): Promise<void> {
     const command = value as number;
-    this.sendACCommand(
+    await new Promise<void>((resolve, reject) => this.sendACCommand(
       this.parentId,
       this.accessory.context.device.id,
       'temp',
       command,
       (body) => {
         if (!body.success) {
+          reject(new this.platform.api.hap.HapStatusError(this.platform.api.hap.HAPStatus.SERVICE_COMMUNICATION_FAILURE));
           this.log.error(
             `Failed to change ${this.accessory.displayName} temperature due to error ${body.msg}`,
           );
         } else {
+          resolve();
           this.log.info(
             `${this.accessory.displayName} temperature is set to ${command} degrees.`,
           );
@@ -304,28 +310,30 @@ export class AirConditionerAccessory extends BaseAccessory {
           );
         }
       },
-    );
+    ));
   }
 
   getRotationSpeedCharacteristic(): CharacteristicValue {
     return this.acStates.fan;
   }
 
-  setRotationSpeedCharacteristic(value: CharacteristicValue) {
+  async setRotationSpeedCharacteristic(value: CharacteristicValue): Promise<void> {
     //Change fan speed
     const command = value as number;
 
-    this.sendACCommand(
+    await new Promise<void>((resolve, reject) => this.sendACCommand(
       this.parentId,
       this.accessory.context.device.id,
       'wind',
       command,
       (body) => {
         if (!body.success) {
+          reject(new this.platform.api.hap.HapStatusError(this.platform.api.hap.HAPStatus.SERVICE_COMMUNICATION_FAILURE));
           this.log.error(
             `Failed to change ${this.accessory.displayName} fan due to error ${body.msg}`,
           );
         } else {
+          resolve();
           this.log.info(
             `${this.accessory.displayName} Fan is set to ${
               command == 0 ? 'auto' : command
@@ -334,7 +342,7 @@ export class AirConditionerAccessory extends BaseAccessory {
           this.acStates.fan = command;
         }
       },
-    );
+    ));
   }
 
   getCurrentTemperature(): CharacteristicValue {

@@ -22,9 +22,10 @@ export class TuyaIRDiscovery extends EventEmitter {
                 this.log.info("Fetching configured remotes...");
                 return deviceConfigHelper.fetchDevices(configuration.irDeviceId);
             }).then((devs) => {
-                cb(devs, index);
+                cb(devs, index, true);
             }).catch(error => {
-                this.log.error("Failed because of " + error);
+                this.log.error("Discovery incomplete: " + String(error));
+                cb([], index, false);
             });
     }
 }

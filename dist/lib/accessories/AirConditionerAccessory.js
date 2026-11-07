@@ -137,39 +137,43 @@ class AirConditionerAccessory extends BaseAccessory_1.BaseAccessory {
             }
         });
     }
-    setOn(value) {
+    async setOn(value) {
         if (this.acStates.On == value)
             return;
         const command = value ? 1 : 0;
-        this.sendACCommand(this.parentId, this.accessory.context.device.id, 'power', command, (body) => {
+        await new Promise((resolve, reject) => this.sendACCommand(this.parentId, this.accessory.context.device.id, 'power', command, (body) => {
             if (!body.success) {
+                reject(new this.platform.api.hap.HapStatusError(-70402 /* SERVICE_COMMUNICATION_FAILURE */));
                 this.log.error(`Failed to change status of ${this.accessory.displayName} due to error ${body.msg}`);
             }
             else {
+                resolve();
                 this.log.info(`${this.accessory.displayName} is now ${command == 0 ? 'Off' : 'On'}`);
                 this.acStates.On = value;
             }
-        });
+        }));
     }
     getOn() {
         return this.acStates.On;
     }
-    setHeatingCoolingState(value) {
+    async setHeatingCoolingState(value) {
         const val = value;
         let command = 2;
         if (val == this.platform.Characteristic.TargetHeaterCoolerState.COOL)
             command = 0;
         if (val == this.platform.Characteristic.TargetHeaterCoolerState.HEAT)
             command = 1;
-        this.sendACCommand(this.parentId, this.accessory.context.device.id, 'mode', command, (body) => {
+        await new Promise((resolve, reject) => this.sendACCommand(this.parentId, this.accessory.context.device.id, 'mode', command, (body) => {
             if (!body.success) {
+                reject(new this.platform.api.hap.HapStatusError(-70402 /* SERVICE_COMMUNICATION_FAILURE */));
                 this.log.error(`Failed to change ${this.accessory.displayName} mode due to error ${body.msg}`);
             }
             else {
+                resolve();
                 this.log.info(`${this.accessory.displayName} mode is ${this.modeList[command]}`);
                 this.acStates.mode = val;
             }
-        });
+        }));
     }
     getHeatingCoolingState() {
         return this.acStates.mode;
@@ -177,34 +181,38 @@ class AirConditionerAccessory extends BaseAccessory_1.BaseAccessory {
     getCoolingThresholdTemperatureCharacteristic() {
         return this.acStates.temperature;
     }
-    setCoolingThresholdTemperatureCharacteristic(value) {
+    async setCoolingThresholdTemperatureCharacteristic(value) {
         const command = value;
-        this.sendACCommand(this.parentId, this.accessory.context.device.id, 'temp', command, (body) => {
+        await new Promise((resolve, reject) => this.sendACCommand(this.parentId, this.accessory.context.device.id, 'temp', command, (body) => {
             if (!body.success) {
+                reject(new this.platform.api.hap.HapStatusError(-70402 /* SERVICE_COMMUNICATION_FAILURE */));
                 this.log.error(`Failed to change ${this.accessory.displayName} temperature due to error ${body.msg}`);
             }
             else {
+                resolve();
                 this.log.info(`${this.accessory.displayName} temperature is set to ${command} degrees.`);
                 this.acStates.temperature = command;
                 this.service.updateCharacteristic(this.platform.Characteristic.CurrentTemperature, command);
             }
-        });
+        }));
     }
     getRotationSpeedCharacteristic() {
         return this.acStates.fan;
     }
-    setRotationSpeedCharacteristic(value) {
+    async setRotationSpeedCharacteristic(value) {
         //Change fan speed
         const command = value;
-        this.sendACCommand(this.parentId, this.accessory.context.device.id, 'wind', command, (body) => {
+        await new Promise((resolve, reject) => this.sendACCommand(this.parentId, this.accessory.context.device.id, 'wind', command, (body) => {
             if (!body.success) {
+                reject(new this.platform.api.hap.HapStatusError(-70402 /* SERVICE_COMMUNICATION_FAILURE */));
                 this.log.error(`Failed to change ${this.accessory.displayName} fan due to error ${body.msg}`);
             }
             else {
+                resolve();
                 this.log.info(`${this.accessory.displayName} Fan is set to ${command == 0 ? 'auto' : command}.`);
                 this.acStates.fan = command;
             }
-        });
+        }));
     }
     getCurrentTemperature() {
         return this.acStates.temperature;

@@ -28,6 +28,10 @@ export class TuyaIRPlatform implements DynamicPlatformPlugin {
   public readonly accessories: PlatformAccessory[] = [];
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   public cachedAccessories: Map<any, any> = new Map();
+  private discoveryComplete = true;
+  private retryTimer?: ReturnType<typeof setTimeout>;
+  private retryDelay = 30000;
+  private stopped = false;
   private readonly foundAccessories: PlatformAccessory[] = [];
 
 
@@ -37,6 +41,7 @@ export class TuyaIRPlatform implements DynamicPlatformPlugin {
     public readonly api: API,
   ) {
     this.log.debug('Finished initializing platform:', this.config.name);
+    this.api.on('shutdown', () => { this.stopped = true; if (this.retryTimer) clearTimeout(this.retryTimer); });
 
 
     // When this event is fired it means Homebridge has restored all cached accessories from disk.
@@ -73,17 +78,22 @@ export class TuyaIRPlatform implements DynamicPlatformPlugin {
     if (!this.config.deviceRegion) return this.log.error("Region is not configured. Please check your config.json");
     //if (!this.config.deviceId) return this.log.error("IR Blaster device ID is not configured. Please check your config.json");
 
+    if (this.stopped) return;
     this.log.info('Starting discovery...');
     const tuya: TuyaIRDiscovery = new TuyaIRDiscovery(this.log, this.config);
+    this.discoveryComplete = true;
+    this.foundAccessories.length = 0;
+    if (!Array.isArray(this.config.smartIR) || this.config.smartIR.length === 0) return;
     this.discover(tuya, 0, this.config.smartIR.length);
   }
 
   discover(tuya, i, total) {
     this.log.debug(`Starting discovery for device number ${i}`)
-    tuya.startDiscovery(i, (devices, index) => {
+    tuya.startDiscovery(i, (devices, index, complete = true) => {
+      if (!complete) this.discoveryComplete = false;
       //loop over the discovered devices and register each one if it has not already been registered
       for (const device of devices) {
-        if (device) {
+        if (device && typeof device.id === "string" && device.id.trim()) {
 
           // generate a unique id for the accessory this should be generated from
           // something globally unique, but constant, for example, the device serial
@@ -140,11 +150,16 @@ export class TuyaIRPlatform implements DynamicPlatformPlugin {
               new Accessory(this, accessory);
               // link the accessory to your platform
               this.api.registerPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, [accessory]);
+              this.accessories.push(accessory);
+              this.foundAccessories.push(accessory);
             } else {
               this.log.warn(`Unsupported accessory '${device.name}'...`);
             }
 
           }
+        } else {
+          this.discoveryComplete = false;
+          this.log.warn("Skipping remote without an id; cached accessories are preserved.");
         }
       }
 
@@ -154,11 +169,16 @@ export class TuyaIRPlatform implements DynamicPlatformPlugin {
       } else {
         //Remove accessories removed from config.
         const accessoriesToRemove = this.accessories.filter(acc => !this.foundAccessories.some(foundAccessory => foundAccessory.UUID === acc.UUID));
-        if(accessoriesToRemove.length > 0) {
+        if(this.discoveryComplete && accessoriesToRemove.length > 0) {
           this.log.info(`Removing ${accessoriesToRemove.length} accessories as they are no longer configured...`);
           this.api.unregisterPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, accessoriesToRemove);
         }
         this.foundAccessories.splice(0, this.foundAccessories.length);
+        if (!this.discoveryComplete && !this.stopped) {
+          this.retryTimer = setTimeout(() => this.discoverDevices(), this.retryDelay);
+          this.retryTimer.unref();
+          this.retryDelay = Math.min(this.retryDelay * 2, 900000);
+        } else this.retryDelay = 30000;
       }
     });
   }
