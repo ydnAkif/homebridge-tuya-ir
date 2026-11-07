@@ -31,7 +31,12 @@ export class GenericAccessory extends BaseAccessory {
             .setCharacteristic(this.platform.Characteristic.SerialNumber, accessory.context.device.id);
 
         this.service = this.accessory.getService(this.platform.Service.Switch) || this.accessory.addService(this.platform.Service.Switch);
+        this.accessory.displayName = accessory.context.device.name;
+        this.accessory.getService(this.platform.Service.AccessoryInformation)
+            ?.setCharacteristic(this.platform.Characteristic.Name, accessory.context.device.name);
         this.service.setCharacteristic(this.platform.Characteristic.Name, accessory.context.device.name);
+        this.service.addOptionalCharacteristic(this.platform.Characteristic.ConfiguredName);
+        this.service.setCharacteristic(this.platform.Characteristic.ConfiguredName, accessory.context.device.name);
 
         this.service.getCharacteristic(this.platform.Characteristic.On)
             .onSet(this.setOn.bind(this))

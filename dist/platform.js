@@ -72,6 +72,7 @@ class TuyaIRPlatform {
     discover(tuya, i, total) {
         this.log.debug(`Starting discovery for device number ${i}`);
         tuya.startDiscovery(i, (devices, index) => {
+            var _a;
             //loop over the discovered devices and register each one if it has not already been registered
             for (const device of devices) {
                 if (device) {
@@ -79,6 +80,9 @@ class TuyaIRPlatform {
                     // something globally unique, but constant, for example, the device serial
                     // number or MAC address
                     device.ir_id = this.config.smartIR[index].deviceId;
+                    const alias = (_a = this.config.accessoryNames) === null || _a === void 0 ? void 0 : _a[device.id];
+                    if (typeof alias === 'string' && alias.trim())
+                        device.name = alias.trim();
                     const Accessory = CLASS_DEF[device.category] || (device.diy ? DoItYourselfAccessory_1.DoItYourselfAccessory : GenericAccessory_1.GenericAccessory);
                     const uuid = this.api.hap.uuid.generate(device.id);
                     // see if an accessory with the same uuid has already been registered and restored from

@@ -10,7 +10,7 @@ const BaseAccessory_1 = require("./BaseAccessory");
  */
 class GenericAccessory extends BaseAccessory_1.BaseAccessory {
     constructor(platform, accessory) {
-        var _a;
+        var _a, _b;
         super(platform, accessory);
         this.platform = platform;
         this.accessory = accessory;
@@ -22,7 +22,11 @@ class GenericAccessory extends BaseAccessory_1.BaseAccessory {
         // set accessory information
         (_a = this.accessory.getService(this.platform.Service.AccessoryInformation)) === null || _a === void 0 ? void 0 : _a.setCharacteristic(this.platform.Characteristic.Manufacturer, accessory.context.device.product_name).setCharacteristic(this.platform.Characteristic.Model, 'Infrared Controlled Switch').setCharacteristic(this.platform.Characteristic.SerialNumber, accessory.context.device.id);
         this.service = this.accessory.getService(this.platform.Service.Switch) || this.accessory.addService(this.platform.Service.Switch);
+        this.accessory.displayName = accessory.context.device.name;
+        (_b = this.accessory.getService(this.platform.Service.AccessoryInformation)) === null || _b === void 0 ? void 0 : _b.setCharacteristic(this.platform.Characteristic.Name, accessory.context.device.name);
         this.service.setCharacteristic(this.platform.Characteristic.Name, accessory.context.device.name);
+        this.service.addOptionalCharacteristic(this.platform.Characteristic.ConfiguredName);
+        this.service.setCharacteristic(this.platform.Characteristic.ConfiguredName, accessory.context.device.name);
         this.service.getCharacteristic(this.platform.Characteristic.On)
             .onSet(this.setOn.bind(this))
             .onGet(this.getOn.bind(this));
