@@ -145,6 +145,22 @@
           "type": "string"
         },
         "description": "Stable device ID (or original Cosa home name) mapped to a display name. Does not change device identity."
+      },
+      "acCommandBatchMs": {
+        "title": "AC command batch window (ms)",
+        "type": "integer",
+        "default": 250,
+        "minimum": 0,
+        "maximum": 1000,
+        "description": "Collect scene writes before sending individual AC commands."
+      },
+      "acCommandDelayMs": {
+        "title": "AC command delay (ms)",
+        "type": "integer",
+        "default": 1000,
+        "minimum": 0,
+        "maximum": 5000,
+        "description": "Minimum pause after one AC API request completes before the next is sent."
       }
     }
   }
