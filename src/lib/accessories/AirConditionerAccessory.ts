@@ -1,6 +1,7 @@
 import { Service, PlatformAccessory, CharacteristicValue } from 'homebridge';
 import { TuyaIRPlatform } from '../../platform';
 import { BaseAccessory } from './BaseAccessory';
+import { ACCommandQueue } from './ACCommandQueue';
 import { APIInvocationHelper } from '../api/APIInvocationHelper';
 
 /**
@@ -10,6 +11,9 @@ import { APIInvocationHelper } from '../api/APIInvocationHelper';
  */
 export class AirConditionerAccessory extends BaseAccessory {
   private service: Service;
+  private readonly commandQueue: ACCommandQueue;
+  private pendingWrites = 0;
+  private writeGeneration = 0;
   private readonly statusPollingIntervalMs: number;
   private modeList = ['Cool', 'Heat', 'Auto'];
   private modeCode: number[] = [];
@@ -26,6 +30,14 @@ export class AirConditionerAccessory extends BaseAccessory {
     private readonly accessory: PlatformAccessory,
   ) {
     super(platform, accessory);
+    const boundedMs = (value: unknown, fallback: number, maximum: number): number =>
+      typeof value === 'number' && Number.isFinite(value) && value >= 0
+        ? Math.min(Math.round(value), maximum)
+        : fallback;
+    this.commandQueue = new ACCommandQueue(
+      boundedMs(platform.config.acCommandBatchMs, 250, 1000),
+      boundedMs(platform.config.acCommandDelayMs, 1000, 5000),
+    );
     const configuredPollingInterval =
       this.configuration.acStatusPollingInterval;
     this.statusPollingIntervalMs =
@@ -171,12 +183,15 @@ export class AirConditionerAccessory extends BaseAccessory {
    * Load latest device status.
    */
   refreshStatus() {
+    const generation = this.writeGeneration;
     this.getACStatus(
       this.parentId,
       this.accessory.context.device.id,
       (body) => {
         if (!body.success) {
           this.log.error(`Failed to get AC status due to error ${body.msg}`);
+        } else if (this.pendingWrites > 0 || generation !== this.writeGeneration) {
+          this.log.debug(`${this.accessory.displayName}: ignoring AC status response overlapping local commands.`);
         } else {
           this.log.debug(
             `${this.accessory.displayName} status is ${JSON.stringify(
@@ -187,7 +202,10 @@ export class AirConditionerAccessory extends BaseAccessory {
           this.acStates.mode =
             this.modeCode[body.result.mode as number] ||
             this.platform.Characteristic.TargetHeaterCoolerState.AUTO;
-          this.acStates.temperature = body.result.temp as number;
+          const reportedTemperature = Number(body.result.temp);
+          if (body.result.temp != null && body.result.temp !== '' && Number.isFinite(reportedTemperature)) {
+            this.acStates.temperature = reportedTemperature;
+          }
           this.acStates.fan = body.result.wind as number;
           this.service.updateCharacteristic(
             this.platform.Characteristic.Active,
@@ -197,6 +215,7 @@ export class AirConditionerAccessory extends BaseAccessory {
             this.platform.Characteristic.TargetHeaterCoolerState,
             this.acStates.mode,
           );
+          this.updateTargetTemperature(this.acStates.temperature);
           this.service.updateCharacteristic(
             this.platform.Characteristic.CurrentTemperature,
             this.acStates.temperature,
@@ -217,7 +236,6 @@ export class AirConditionerAccessory extends BaseAccessory {
   }
 
   async setOn(value: CharacteristicValue): Promise<void> {
-    if (this.acStates.On == (value as boolean)) return;
     const command = (value as boolean) ? 1 : 0;
     await new Promise<void>((resolve, reject) => this.sendACCommand(
       this.parentId,
@@ -304,6 +322,7 @@ export class AirConditionerAccessory extends BaseAccessory {
             `${this.accessory.displayName} temperature is set to ${command} degrees.`,
           );
           this.acStates.temperature = command;
+          this.updateTargetTemperature(command);
           this.service.updateCharacteristic(
             this.platform.Characteristic.CurrentTemperature,
             command,
@@ -311,6 +330,11 @@ export class AirConditionerAccessory extends BaseAccessory {
         }
       },
     ));
+  }
+
+  private updateTargetTemperature(value: number): void {
+    this.service.updateCharacteristic(this.platform.Characteristic.HeatingThresholdTemperature, value);
+    this.service.updateCharacteristic(this.platform.Characteristic.CoolingThresholdTemperature, value);
   }
 
   getRotationSpeedCharacteristic(): CharacteristicValue {
@@ -360,18 +384,30 @@ export class AirConditionerAccessory extends BaseAccessory {
       code: command,
       value: value,
     };
-    this.log.debug(JSON.stringify(commandObj));
-    APIInvocationHelper.invokeTuyaIrApi(
-      this.log,
-      this.configuration,
-      this.configuration.apiHost +
-        `/v2.0/infrareds/${deviceId}/air-conditioners/${remoteId}/command`,
-      'POST',
-      commandObj,
-      (body) => {
-        cb(body);
-      },
-    );
+    this.pendingWrites++;
+    this.writeGeneration++;
+    this.log.debug(`Queued AC command: ${JSON.stringify(commandObj)}`);
+    void this.commandQueue.enqueue(command, value, () => new Promise<void>((resolve, reject) => {
+      this.log.debug(`Sending AC command: ${JSON.stringify(commandObj)}`);
+      APIInvocationHelper.invokeTuyaIrApi(
+        this.log,
+        this.configuration,
+        this.configuration.apiHost +
+          `/v2.0/infrareds/${deviceId}/air-conditioners/${remoteId}/command`,
+        'POST',
+        commandObj,
+        (body) => {
+          if (body && body.success) {
+            cb(body);
+            resolve();
+          } else {
+            reject(new Error(body?.msg || 'Tuya AC command failed'));
+          }
+        },
+      );
+    })).catch(error => cb({ success: false, msg: String(error) })).finally(() => {
+      this.pendingWrites--;
+    });
   }
 
   getACStatus(deviceId: string, remoteId: string, cb) {
